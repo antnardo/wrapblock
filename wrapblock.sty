@@ -14,7 +14,7 @@
 %% The Current Maintainer of this work is Antonin Marchand.
 % <ident>
 \NeedsTeXFormat{LaTeX2e}[2023-06-01]
-\ProvidesExplPackage{wrapblock}{2026-11-26}{0.1.5}
+\ProvidesExplPackage{wrapblock}{2026-12-15}{0.1.6}
   {Closed block with an image beside its text}
 % </ident>
 
@@ -64,6 +64,8 @@
 \bool_new:N \l__wrapblock_inbox_bool    % this block sits in a box
 \bool_new:N \l__wrapblock_inimage_bool  % inside the image of a block
 \bool_new:N \l__wrapblock_alone_bool    % the image is too wide: no wrapping
+\bool_new:N \g__wrapblock_label_bool     % the image waits for the label of an \item
+\dim_new:N  \g__wrapblock_label_dim      % how far that label moves it
 \tl_new:N   \l__wrapblock_shape_tl
 \tl_new:N   \l__wrapblock_pen_tl
 % </state>
@@ -542,7 +544,7 @@
             \str_if_eq:VnTF \g__wrapblock_side_tl { l }
               { \g__wrapblock_left_dim }
               { \g__wrapblock_left_dim + \g__wrapblock_width_dim - \box_wd:N \g__wrapblock_img_box }
-            - \l__wrapblock_ni_dim
+            - \l__wrapblock_ni_dim - \g__wrapblock_label_dim
           }
         \box_move_down:nn
           { \box_ht:N \g__wrapblock_img_box - \box_ht:N \strutbox }
@@ -574,16 +576,24 @@
 % A block that comes first in an \item: the labels, which LaTeX sets at the start
 % of the first line, would follow the text past a left image and land on
 % it. Move them back to their place in the margin.
+\cs_new_eq:NN \__wrapblock_labels: \@labels
+% The tagging code has a box of its own for the labels, which is \@labels
+% too since the kernel of November 2026 only.
+\hook_gput_code:nnn { begindocument } { wrapblock }
+  {
+    \cs_if_exist:NT \g__block_labels_box
+      { \cs_gset_eq:NN \__wrapblock_labels: \g__block_labels_box }
+  }
 \cs_new_protected:Npn \__wrapblock_labels_back:
   {
     \str_if_eq:VnT \g__wrapblock_side_tl { l }
       {
         \legacy_if:nT { @inlabel }
           {
-            \hbox_gset:Nn \@labels
+            \hbox_gset:Nn \__wrapblock_labels:
               {
                 \tex_kern:D - \g__wrapblock_shift_dim
-                \hbox_unpack:N \@labels
+                \hbox_unpack:N \__wrapblock_labels:
                 \tex_kern:D \g__wrapblock_shift_dim
               }
           }
@@ -639,6 +649,27 @@
   {
     \bool_if:NT \l__wrapblock_outer_bool { \__wrapblock_para_begin: }
   }
+% In a tagged PDF, the image belongs to the paragraph: it is set once
+% tagpdf has opened the structure of the paragraph. The order in which the
+% packages fill the hook does not give that: since the kernel of November
+% 2026, tagpdf comes last.
+\hook_gset_rule:nnnn { para / begin } { wrapblock } { after }  { tagpdf }
+\hook_gset_rule:nnnn { para / begin } { wrapblock } { before } { items }
+% In an \item, that structure is opened after the label, in this hook too
+% (chunk `items`): the image comes after it, and is moved back by the width
+% of the label. Without tagging, LaTeX sets the label after the hook.
+\hook_gput_code:nnn { para / begin } { wrapblock/label }
+  {
+    \bool_if:NT \g__wrapblock_label_bool
+      {
+        \bool_gset_false:N \g__wrapblock_label_bool
+        \legacy_if:nT { @inlabel } { \dim_gzero:N \g__wrapblock_label_dim }
+        \__wrapblock_place_image:
+        \dim_gzero:N \g__wrapblock_label_dim
+      }
+  }
+\hook_gset_rule:nnnn { para / begin } { wrapblock/label } { after } { wrapblock }
+\hook_gset_rule:nnnn { para / begin } { wrapblock/label } { after } { items }
 % </parahooks>
 
 % <unstale>
@@ -707,7 +738,17 @@
             \bool_if:NT \g__wrapblock_pending_bool
               {
                 \__wrapblock_labels_back:
-                \__wrapblock_place_image:
+                % The label is set later, maybe in this hook: see below.
+                \legacy_if:nTF { @inlabel }
+                  {
+                    \bool_gset_true:N \g__wrapblock_label_bool
+                    \dim_gset:Nn \g__wrapblock_label_dim
+                      {
+                        \box_wd:N \__wrapblock_labels:
+                        \box_if_empty:NT \g_para_indent_box { - \itemindent }
+                      }
+                  }
+                  { \__wrapblock_place_image: }
               }
           }
           % past the image: the shape is the one LaTeX gave, keep it
@@ -1108,8 +1149,8 @@
 \cs_new_protected:Npn \__wrapblock_measure:nn #1#2
   {
     \__wrapblock_counters_save:
-    \hbox_set:Nn \l__wrapblock_labels_box { \box_use:N \@labels }
-    \hbox_gset:Nn \@labels { \box_use:N \l__wrapblock_labels_box }
+    \hbox_set:Nn \l__wrapblock_labels_box { \box_use:N \__wrapblock_labels: }
+    \hbox_gset:Nn \__wrapblock_labels: { \box_use:N \l__wrapblock_labels_box }
     \clist_map_inline:nn { @inlabel , @newlist , @noparitem , @minipage , @nobreak }
       {
         \tl_gput_right:Ne \g__wrapblock_counters_tl
@@ -1145,7 +1186,7 @@
       \cs_if_exist_use:NT \tag_resume:n { { wrapblock } }
     \group_end:
     \tl_use:N \g__wrapblock_counters_tl
-    \hbox_gset:Nn \@labels { \box_use:N \l__wrapblock_labels_box }
+    \hbox_gset:Nn \__wrapblock_labels: { \box_use:N \l__wrapblock_labels_box }
     \tl_gset_eq:NN \@freelist \l__wrapblock_freelist_tl
     \tl_gset_eq:NN \@currlist \l__wrapblock_currlist_tl
   }

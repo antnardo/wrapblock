@@ -48,7 +48,7 @@
 \title{\pkg{wrapblock}\\[0.4em]
   \large An image beside its own text, which wraps around it and runs below}
 \author{Antonin Marchand}
-\date{Version 0.1.5 --- 26 November 2026}
+\date{Version 0.1.6 --- 15 December 2026}
 
 \begin{document}
 \maketitle
@@ -394,7 +394,7 @@ A deferred image, set at the top of the next page, keeps its place in the readin
 
 An image of another kind --- \env{tikzpicture}, \env{tabular}, \cs{fbox} --- is tagged exactly as it would be at the start of a paragraph without the package; describing it is left to the author, as it is without the package.
 
-The package was tried with both engines, \verb|tagging=on| and \verb|pdfstandard=ua-2|, with an \cs{includegraphics}, a \env{tabular}, a \env{tikzpicture}, a \cs{parbox}, a \env{minipage} and an \cs{fbox} as image: tagpdf gives no more warnings than with the same image at the start of an ordinary paragraph, and the structure tree is the same with pdf\LaTeX{} and Lua\LaTeX. veraPDF~1.30 finds the tagged example \texttt{wrapblock-mwe-tagged.tex} conformant to PDF/UA-2 with both engines, and finds nothing in the tests that the same document does not give without the package; with pdf\LaTeX, a footnote breaks clause~8.2.2, with or without the package. The PDF/UA conformance of a whole document does not depend on this package only.
+The package was tried with the kernels of November 2025 and November 2026, with both engines, \verb|tagging=on| and \verb|pdfstandard=ua-2|, with an \cs{includegraphics}, a \env{tabular}, a \env{tikzpicture}, a \cs{parbox}, a \env{minipage}, a list, a footnote mark and an \cs{fbox} as image, and with a block that comes first in an \cs{item}: tagpdf gives no warning, and the structure tree is the one of the same text without the package, the image at the start of the first paragraph. The test \texttt{tests/tagged.tex} of the repository compares the two trees. The tagging code of \LaTeX{} still changes with every kernel: with a newer one than these, look at the tagpdf warnings in the log. The PDF/UA conformance of a whole document does not depend on this package only.
 
 % =========================================================================
 \section{Messages}\label{sec:messages}
@@ -502,6 +502,13 @@ side-by-side \env{minipage}s & The text does not run below the image, and the bl
   \item a block that opens with a \env{tcolorbox} put its image one line too high, over the end of the paragraph before, when the box is breakable, and below the box when it is not;
   \item a block whose text is shorter than its image, followed by a heading that goes to the next page, left its image out of the page: the space kept below the image went to the next page with the heading. The heading after such a block is now as far from the image as from a line of text: the larger of its space and \key{vsep}.
   \end{itemize}
+\item[0.1.6 (15 December 2026)] Corrections in a tagged PDF:
+  \begin{itemize}
+  \item with the \LaTeX{} kernel of November 2026, an image that holds text (a \env{tabular}, a \cs{parbox}, a \env{minipage}, a footnote mark) was typeset before the structure of its paragraph was opened: tagpdf gave \texttt{Parent-Child} warnings, and the rest of the document fell out of the \texttt{Document} element;
+  \item the same image, in a block that comes first in an \cs{item}, was outside the paragraph, with any kernel;
+  \item with the kernel of November 2025, the label of such an \cs{item} was set on an image on the left.
+  \end{itemize}
+  The tests now compare the structure with the one of the same text without the package, and can be run with another \TeX~Live.
 \end{description}
 
 % =========================================================================
@@ -596,7 +603,7 @@ Hook & What the package does there \\
 
 \code{ident}
 
-The package asks for a kernel of June 2023: an older format stops with a clear message. Older kernels were not tried, and the package was tested with TeX~Live~2026 only. The hook \texttt{build/column/before} exists since June 2025 (section~\ref{sec:req}).
+The package asks for a kernel of June 2023: an older format stops with a clear message. Older kernels were not tried, and the package was tested with TeX~Live~2026 only, with the kernels of November 2025 and November 2026. The hook \texttt{build/column/before} exists since June 2025 (section~\ref{sec:req}).
 
 \code{state}
 
@@ -736,6 +743,10 @@ The two hooks act only while a zone runs, and only in the text of the block itse
 \item \texttt{para/begin} runs in horizontal mode, before the first character of the paragraph, and before \LaTeX{} puts the indentation box back. The \cs{parshape} of the paragraph can still be set there, and the image is placed there, at the very start of the first line.
 \end{itemize}
 
+\paragraph{The order of the hook.} The tagging code of \LaTeX{} fills \texttt{para/begin} too: the chunk \texttt{tagpdf} opens the structure of the paragraph, and the chunk \texttt{items} sets the label of an \cs{item}. An image that holds text, such as a \env{tabular}, opens structure elements of its own, which must come inside the paragraph. Without a rule, the chunks run in the order in which they were declared: up to the kernel of November 2025, \texttt{tagpdf} was declared before the package was loaded; since that of November 2026, it is declared at \verb|\begin{document}|, after it. The image then came before its paragraph was opened, the two closed each other's structures, and the rest of the document fell out of the \texttt{Document} element. Two rules now set the order: \texttt{tagpdf}, then \texttt{wrapblock}, then \texttt{items}.
+
+In an \cs{item}, the paragraph is opened after the label, by \texttt{items}. The image is therefore placed by another chunk, \texttt{wrapblock/label}, which comes last. The label has then already been set on the line: \gv{label_dim}, its width, is taken back. Without tagging, \LaTeX{} sets the label after the hook, which the switch \texttt{@inlabel}, still true, tells: there is then nothing to take back.
+
 \code{baseline}
 
 This function gives the baseline of the first line of the paragraph, in page coordinates. There are three cases:
@@ -751,7 +762,7 @@ This function gives the baseline of the first line of the paragraph, in page coo
 \begin{enumerate}
 \item The first paragraph of the zone, the one that finds the image pending, fixes the bottom of the image area: the top of its first line (its baseline minus the height of a strut) plus \gv{height_dim}. The following paragraphs only check that the zone has not moved to another page.
 \item The shape is computed by \fn{shape:nn}.
-\item If some lines run beside the image, the penalties around displayed equations are set to 10\,000, and the first paragraph places the image. If none does, the paragraph starts below the image: the zone is over.
+\item If some lines run beside the image, the penalties around displayed equations are set to 10\,000, and the first paragraph places the image, or, when the label of an \cs{item} is still to come, leaves it to the chunk \texttt{wrapblock/label} of the hook. If none does, the paragraph starts below the image: the zone is over.
 \end{enumerate}
 
 \code{shape}
@@ -810,7 +821,7 @@ The opposite case: a paragraph that starts inside a group that ends before the p
 
 \code{labels}
 
-When the block comes first in an \cs{item}, \LaTeX{} typesets the label at the start of the first line, from the box \cs{@labels}; the label reaches into the margin by a negative kern. With the image on the left, the first line starts after the image, and the label would land on the image. The label box is wrapped in two kerns: the first moves the label back by \gv{shift_dim}, the second gives the width back.
+When the block comes first in an \cs{item}, \LaTeX{} typesets the label at the start of the first line, from the box \cs{@labels}; the label reaches into the margin by a negative kern. With the image on the left, the first line starts after the image, and the label would land on the image. The label box is wrapped in two kerns: the first moves the label back by \gv{shift_dim}, the second gives the width back. The tagging code has a label box of its own, which is \cs{@labels} too only since the kernel of November 2026: \fn{labels:} is the one in use.
 
 \subsection{Keeping the zone on one page}
 

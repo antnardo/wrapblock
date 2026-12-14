@@ -30,7 +30,8 @@ Four properties that no existing wrapping package combines:
   with the heading before it, and the log says so;
 - **both engines**: pdfLaTeX and LuaLaTeX, with the same output;
 - **tagged PDF**: with `\DocumentMetadata{tagging=on}`, the structure is the
-  one the same text would have without the package.
+  one the same text would have without the package (checked with the LaTeX
+  kernels of November 2025 and November 2026).
 
 Three things to know (section 2 of the documentation):
 
@@ -58,7 +59,7 @@ the examples in one folder, without the tests.
 | `doc/wrapblock-doc.tex`, `doc/wrapblock-doc.pdf` | the documentation, which ends with the whole code, commented; it compiles with both engines, and reads `wrapblock.sty` wherever TeX finds it (`TEXINPUTS=..:` from `doc/`) |
 | `examples/` | minimal examples, one per property: `wrapblock-mwe-basic`, `-lists`, `-pagebreak`, `-tagged`, each with its PDF ([basic](examples/wrapblock-mwe-basic.pdf), [lists](examples/wrapblock-mwe-lists.pdf), [pagebreak](examples/wrapblock-mwe-pagebreak.pdf), [tagged](examples/wrapblock-mwe-tagged.pdf)); `zsh examples/build.zsh` compiles them with both engines |
 | `ctan.zsh` | builds the archive for CTAN, in `../wrapblock-construction/ctan/` |
-| `tests/` | the tests: `zsh tests/run.zsh` compiles each one with both engines, plain and tagged, and reports errors, tagging warnings and text overlapping an image; it needs `python3` and `pdftotext` (poppler), and checks the tagged builds against PDF/UA-2 when `verapdf` is in the PATH |
+| `tests/` | the tests: `zsh tests/run.zsh` compiles each one with both engines, plain and tagged, and reports errors, tagging warnings, text overlapping an image, and a structure that differs from the one without the package; give it the `bin` directory of another TeX Live to test another LaTeX kernel; it needs `python3` and `pdftotext` (poppler), and checks the tagged builds against PDF/UA-2 when `verapdf` is in the PATH |
 
 ## Installation
 

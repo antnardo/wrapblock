@@ -1,7 +1,8 @@
 #!/bin/zsh
 # Runs every test with pdfLaTeX and LuaLaTeX, plain and tagged:
 # limits.tex (article and book), extra.tex, contexts.tex (and twocolumn),
-# floats.tex, images.tex, groups.tex, fit.tex, bottom.tex, items.tex, heading.tex.
+# floats.tex, images.tex, groups.tex, fit.tex, bottom.tex, items.tex, heading.tex,
+# tagged.tex.
 # Prints errors, overfull boxes, `moved` warnings, overlaps and tagpdf
 # structure warnings.
 # First checks that the documentation prints the whole package (chunks.py).
@@ -9,11 +10,21 @@
 # With veraPDF in the PATH, each tagged build is also checked against PDF/UA-2,
 # and the failed clauses are printed (8.2.2 on pages with footnotes under
 # pdfLaTeX comes from LaTeX itself, with or without the package).
-# Usage: zsh tests/run.zsh
+# Usage: zsh tests/run.zsh [bin directory of a TeX Live]
+# The tagging code of LaTeX changes with every kernel: run the tests with the
+# current one, in a TeX Live of its own if need be, as well as with yours:
+#   zsh tests/run.zsh ~/texlive-current/bin/universal-darwin
+# The kernel is printed first.
+[[ -n $1 ]] && export PATH="${1:A}:$PATH"
 cd "$(dirname "$0")"
 export TEXINPUTS="$(cd .. && pwd):"
 # the documentation prints every line of the package, chunk by chunk
 python3 chunks.py
+# `kernel` writes \fmtversion in its log
+print -r -- '\immediate\write-1{KERNEL \fmtversion}\csname @@end\endcsname' > kernel.tex
+lualatex -interaction=nonstopmode kernel >/dev/null 2>&1
+print "LaTeX kernel $(sed -n 's/^KERNEL //p' kernel.log), $(whence -p lualatex)"
+rm -f kernel.tex
 
 compile() {  # job, preamble definitions, file, runs
   local i
@@ -61,6 +72,12 @@ for engine in pdflatex lualatex; do
   # items in a block, the list opened before it and closed after it
   compile items-$engine "" items 2
   printf "%-26s " ""; python3 items.py items-$engine.pdf | head -1
+  # tagged PDF: images of every kind, the structure compared with the one
+  # of the same text without the package; then deferred images
+  compile tagged-$engine-tag "" tagged 3
+  compile tagged-$engine-without-tag '\def\WITHOUT{}' tagged 3
+  printf "%-26s " ""; python3 structure.py tagged-$engine-tag.pdf tagged-$engine-without-tag.pdf
+  compile tagged-$engine-defer-tag '\def\DEFER{}' tagged 3
   # images near the bottom of a page: a heading never left alone
   for mode in plain tag; do
     tag=""; [[ $mode == tag ]] && tag='\def\TAGGING{}'
